@@ -1417,6 +1417,7 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             bool dark = (wp != 0);
             g_state.is_dark = dark;
             PanelOnThemeChanged(dark);
+            RuntimeOnThemeChanged(dark);
             TraySyncAll(g_state.devices, g_state.device_count, g_state.pinned_ids, g_state.pinned_count, g_state.tray_style, g_state.tray_scale);
             return 0;
         }
@@ -1426,6 +1427,7 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 bool dark = DetectSystemDarkMode();
                 g_state.is_dark = dark;
                 PanelOnThemeChanged(dark);
+                RuntimeOnThemeChanged(dark);
                 TraySyncAll(g_state.devices, g_state.device_count, g_state.pinned_ids, g_state.pinned_count, g_state.tray_style, g_state.tray_scale);
             }
             return 0;
@@ -1642,6 +1644,7 @@ extern "C" void octans_ui_on_theme_changed(int is_dark_mode) {
     if (GetCurrentThreadId() == st.ui_thread_id) {
         st.is_dark = (is_dark_mode != 0);
         PanelOnThemeChanged(st.is_dark);
+        RuntimeOnThemeChanged(st.is_dark);
         TraySyncAll(st.devices, st.device_count, st.pinned_ids, st.pinned_count, st.tray_style, st.tray_scale);
     } else if (st.host_hwnd) {
         PostMessageW(st.host_hwnd, WM_APP_THEME_CHANGED, is_dark_mode ? 1 : 0, 0);
