@@ -61,6 +61,7 @@ $uiSources = @(
     "ui\ui_updater.cpp",
     "ui\ui_about_dlg.cpp",
     "ui\ui_menu.cpp",
+    "ui\ui_runtime.cpp",
     "ui\ui_panel.cpp",
     "ui\ui_api.cpp"
 )
@@ -135,7 +136,7 @@ foreach ($src in ($coreSources + $engineSources + @("app\app_main.c"))) {
     $appObjs += $objPath
 }
 
-$linkFlags = @("-mwindows", "-municode", "-nostdlib++", "-Wl,--gc-sections")
+$linkFlags = @("-mwindows", "-municode", "-static", "-Wl,--gc-sections")
 if (-not $DebugBuild) {
     $linkFlags += @("-Wl,--icf=safe", "-Wl,-s")
 }

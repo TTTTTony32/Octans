@@ -61,6 +61,11 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 [INI]
 Filename: "{userappdata}\Octans\config.ini"; Section: "General"; Key: "AutostartInitialized"; String: "1"
 
+[UninstallDelete]
+Type: files; Name: "{localappdata}\Octans\battery-runtime.dat"
+Type: files; Name: "{localappdata}\Octans\battery-runtime.tmp"
+Type: dirifempty; Name: "{localappdata}\Octans"
+
 [Run]
 Filename: "{app}\Octans.exe"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Octans.exe"; Flags: nowait skipifnotsilent

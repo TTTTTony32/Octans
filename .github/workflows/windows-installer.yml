@@ -1,0 +1,30 @@
+name: Windows installer
+on:
+  push:
+    branches: [codex/battery-runtime]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up LLVM-MinGW
+        shell: pwsh
+        run: |
+          $version = '20240619'
+          $name = "llvm-mingw-$version-ucrt-x86_64"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip" -OutFile $archive
+          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP "$name/bin" | Out-File $env:GITHUB_PATH -Append
+      - name: Build and test
+        run: ./build.ps1
+      - name: Package installer
+        run: ./installer/package.ps1 -SkipBuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Octans-Windows-installer
+          path: dist/Octans-Setup-*.exe
+          if-no-files-found: error

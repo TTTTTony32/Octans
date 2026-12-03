@@ -6,6 +6,7 @@
 #include "ui_menu.h"
 #include "ui_rename_dlg.h"
 #include "ui_about_dlg.h"
+#include "ui_runtime.h"
 #include "ui_updater.h"
 #include "octans_version.h"
 #include <stdio.h>
@@ -612,6 +613,8 @@ static void CommitDeviceSnapshotNow(const octans_device_view_t *devices, size_t 
 
 static void ApplyDeviceSnapshotOnUiThread(const octans_device_view_t *devices, size_t count) {
     if (count > MAX_DEVICES) count = MAX_DEVICES;
+
+    if (!g_state.demo_hooks.on_action) RuntimeSample(devices, count);
 
     /* During active scan while panel is visible: immediately reflect discovered devices behind
      * the frosted scan veil so the user sees them appearing live, while keeping the scan overlay
@@ -1259,6 +1262,9 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     switch (msg) {
+        case WM_POWERBROADCAST:
+            if (wp == PBT_APMSUSPEND || wp == PBT_APMRESUMEAUTOMATIC) RuntimeDisconnect();
+            break;
         case WM_TIMER:
             if (wp == TIMER_SCAN_SETTLE) {
                 KillTimer(hwnd, TIMER_SCAN_SETTLE);
@@ -1549,6 +1555,7 @@ extern "C" void octans_ui_shutdown(void) {
     UiState &st = GetState();
     if (!st.initialized) return;
     st.initialized = false;
+    RuntimeClose();
 
     InterlockedExchange(&g_bg_cancel, 1);
     if (st.host_hwnd) {

@@ -88,6 +88,7 @@ $LibSources = @(
     "ui_updater.cpp",
     "ui_about_dlg.cpp",
     "ui_menu.cpp",
+    "ui_runtime.cpp",
     "ui_panel.cpp",
     "ui_api.cpp"
 )
@@ -120,7 +121,7 @@ $DemoExe = Join-Path $OutDir "octans_ui_demo.exe"
 $LinkFlags = @(
     "-mwindows",
     "-municode",
-    "-nostdlib++",
+    "-static",
     "-Wl,--gc-sections"
 )
 if (-not $DebugBuild) {

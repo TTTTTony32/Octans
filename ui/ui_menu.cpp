@@ -1,4 +1,5 @@
 #include "ui_menu.h"
+#include "ui_runtime.h"
 #include "ui_theme.h"
 #include "ui_glyphs.h"
 #include "ui_fonts.h"
@@ -61,6 +62,7 @@ enum HitZone : int {
     HIT_DEMO_CHARGE,
     HIT_DEMO_THEME,
     HIT_DEMO_COUNT,
+    HIT_RUNTIME,
     HIT_ABOUT,
     HIT_QUIT
 };
@@ -148,6 +150,7 @@ struct MenuState {
     float demo_label_y = 0.0f;
     D2D1_RECT_F rc_demo[4] = {};
     float div4_y = 0.0f;
+    D2D1_RECT_F rc_runtime = {};
     D2D1_RECT_F rc_about = {};
     D2D1_RECT_F rc_quit = {};
 
@@ -639,6 +642,8 @@ static void LayoutMenu(MenuState &m) {
     m.div4_y = y;
     y += 7.0f;
 
+    m.rc_runtime = MakeRect(pad, y, w - pad, y + row_h);
+    y += row_h + 2.0f;
     m.rc_about = MakeRect(pad, y, w - pad, y + row_h);
     y += row_h + 2.0f;
 
@@ -1135,6 +1140,9 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
                 draw_div(m.div4_y);
 
                 /* 8. About Octans (version, author, manual update check) */
+                draw_row_bg(m.rc_runtime, HIT_RUNTIME);
+                b->SetColor(pal.text_primary);
+                rt->DrawText(L"电池统计", 4, m.fmt_item.Get(), MakeRect(m.rc_runtime.left + 32, m.rc_runtime.top, m.rc_runtime.right, m.rc_runtime.bottom), b.Get());
                 draw_row_bg(m.rc_about, HIT_ABOUT);
                 {
                     float icx = m.rc_about.left + 16.0f;
@@ -1272,6 +1280,7 @@ static int HitTestMenu(const MenuState &m, float dx, float dy) {
             if (PtInR(m.rc_demo[2], dx, dy)) return HIT_DEMO_THEME;
             if (PtInR(m.rc_demo[3], dx, dy)) return HIT_DEMO_COUNT;
         }
+        if (PtInR(m.rc_runtime, dx, dy)) return HIT_RUNTIME;
         if (PtInR(m.rc_about, dx, dy)) return HIT_ABOUT;
         if (PtInR(m.rc_quit, dx, dy)) return HIT_QUIT;
     }
@@ -1590,8 +1599,9 @@ static LRESULT CALLBACK AppleMenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     case HIT_DEMO_COUNT:
                         ActionRunDemoAction(4);
                         break;
+                    case HIT_RUNTIME:
                     case HIT_ABOUT:
-                        m->pending_post_action = 5;
+                        m->pending_post_action = hz == HIT_RUNTIME ? 6 : 5;
                         DismissMenu(*m, false);
                         break;
                     case HIT_QUIT:
@@ -1824,6 +1834,8 @@ void ShowApplePopoverMenu(HWND owner, int screen_x, int screen_y, int device_ind
         }
     } else if (post_action == 5) {
         ActionShowAboutDialog();
+    } else if (post_action == 6) {
+        ShowRuntimePage();
     }
 }
 

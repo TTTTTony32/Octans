@@ -22,7 +22,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed." }
     }
 
-    foreach ($req in @("build\Octans.exe", "build\octans-cli.exe", "build\fonts\AnthropicSerifWebText.ttf", "assets\octans.ico")) {
+    foreach ($req in @("build\Octans.exe", "build\octans-cli.exe", "assets\octans.ico")) {
         if (-not (Test-Path $req)) {
             throw "Missing required staging asset: $req"
         }
