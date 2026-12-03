@@ -1141,8 +1141,18 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
 
                 /* 8. About Octans (version, author, manual update check) */
                 draw_row_bg(m.rc_runtime, HIT_RUNTIME);
+                {
+                    float icx = m.rc_runtime.left + 16.0f;
+                    float icy = (m.rc_runtime.top + m.rc_runtime.bottom) * 0.5f;
+                    b->SetColor(pal.text_secondary);
+                    rt->DrawLine(MakePt(icx - 4.8f, icy + 4.4f), MakePt(icx + 4.8f, icy + 4.4f), b.Get(), 1.25f, m.round_stroke.Get());
+                    rt->DrawLine(MakePt(icx - 3.2f, icy + 4.0f), MakePt(icx - 3.2f, icy + 0.6f), b.Get(), 1.45f, m.round_stroke.Get());
+                    rt->DrawLine(MakePt(icx,        icy + 4.0f), MakePt(icx,        icy - 3.8f), b.Get(), 1.45f, m.round_stroke.Get());
+                    rt->DrawLine(MakePt(icx + 3.2f, icy + 4.0f), MakePt(icx + 3.2f, icy - 1.6f), b.Get(), 1.45f, m.round_stroke.Get());
+                }
                 b->SetColor(pal.text_primary);
-                rt->DrawText(L"电池统计", 4, m.fmt_item.Get(), MakeRect(m.rc_runtime.left + 32, m.rc_runtime.top, m.rc_runtime.right, m.rc_runtime.bottom), b.Get());
+                rt->DrawText(L"\u7535\u6c60\u7edf\u8ba1", 4, m.fmt_item.Get(),
+                             MakeRect(m.rc_runtime.left + 32.0f, m.rc_runtime.top, m.rc_runtime.right - 10.0f, m.rc_runtime.bottom), b.Get());
                 draw_row_bg(m.rc_about, HIT_ABOUT);
                 {
                     float icx = m.rc_about.left + 16.0f;

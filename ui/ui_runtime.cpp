@@ -18,6 +18,10 @@ namespace {
 
 /* Persistent data structures — kept byte-for-byte compatible with battery-runtime.dat */
 constexpr unsigned History = 10, Capacity = 512;
+constexpr uint32_t kMinCycleDrop = 50;      /* Minimum net battery drop (%) for a valid history cycle */
+constexpr int kRearmThresholdPct = 95;      /* Must drop to <= 95% before no-charge 100% fallback re-arms */
+constexpr int kFlagLatched         = 1 << 0; /* Current cycle latched against 100% jitter re-trigger */
+constexpr int kFlagArmedChargeFull = 1 << 1; /* Observed plugged-in 100%/full; waiting for unplug sample */
 struct Cycle { uint64_t ms; uint32_t drop; };
 struct Point { int64_t time; int percent; int segment; }; // 0 starts a line, 1 discharges, 2 charges
 struct Record {
@@ -31,6 +35,7 @@ struct Record {
 struct Device {
     Record record{};
     uint64_t tick = 0;
+    int discharge_floor = 100;
     bool connected = false, charging = false, seen = false;
 };
 
@@ -124,6 +129,37 @@ void load() {
                 devices.clear();
                 break;
             }
+            /* Filter out legacy invalid cycles with < 50% battery drop */
+            unsigned kept = 0;
+            for (unsigned j = 0; j < r.cycles; ++j) {
+                if (r.history[j].drop >= kMinCycleDrop && r.history[j].ms > 0) {
+                    r.history[kept++] = r.history[j];
+                }
+            }
+            if (kept != r.cycles) {
+                r.cycles = kept;
+                dirty = true;
+            }
+            /* Prevent immediate false reset on wakeup/restart if still above hysteresis threshold */
+            if (r.full != 0 && r.percent > kRearmThresholdPct) {
+                r.latched |= kFlagLatched;
+            }
+            /* Reconstruct discharge floor since last charging segment to prevent jitter drop inflation */
+            int floor_pct = (r.percent >= 0 && r.percent <= 100) ? r.percent : 100;
+            if (r.points > 0) {
+                unsigned start_idx = 0;
+                for (unsigned j = r.points; j > 0; --j) {
+                    if (r.curve[j - 1].segment == 2) {
+                        start_idx = j - 1;
+                        break;
+                    }
+                }
+                floor_pct = r.curve[start_idx].percent;
+                for (unsigned j = start_idx + 1; j < r.points; ++j) {
+                    if (r.curve[j].percent < floor_pct) floor_pct = r.curve[j].percent;
+                }
+            }
+            d.discharge_floor = std::max(0, std::min(100, floor_pct));
             devices.push_back(d);
         }
     }
@@ -165,14 +201,35 @@ void point(Record &r, Point p) {
     r.curve[r.points++] = p;
 }
 
-void observe(Device &d, const octans_device_view_t &v, int64_t now) {
+void observe(Device &d, const octans_device_view_t &v, int64_t now, bool &save_now) {
     Record &r = d.record;
-    bool charge = v.power_state == OCTANS_PWR_CHARGING;
+    bool plugged = (v.power_state == OCTANS_PWR_CHARGING || v.power_state == OCTANS_PWR_FULL);
     int pct = v.battery_percent;
     bool continuous = d.connected && v.updated_ms > d.tick && v.updated_ms - d.tick <= 45000;
-    bool start = pct == 100 && !charge && !r.latched;
+
+    bool start = false;
+    if (plugged) {
+        /* Armed once charging reaches 100% (or reports OCTANS_PWR_FULL) */
+        if (pct == 100 || v.power_state == OCTANS_PWR_FULL) {
+            r.latched |= kFlagArmedChargeFull;
+        }
+        d.discharge_floor = pct;
+    } else {
+        if (r.latched & kFlagArmedChargeFull) {
+            /* Primary rule: first non-charging sample after reaching 100% while charging */
+            r.latched &= ~kFlagArmedChargeFull;
+            if (pct >= 98) {
+                start = true;
+            }
+        } else if (pct == 100 && (r.full == 0 || (r.latched & kFlagLatched) == 0)) {
+            /* Fallback rule: first 100% sample when no charging transition was seen
+             * (only re-arms after dropping to <= 95% to ignore 100% <-> 99% voltage jitter) */
+            start = true;
+        }
+    }
+
     if (start) {
-        if (r.current.drop && r.current.ms) {
+        if (r.current.drop >= kMinCycleDrop && r.current.ms > 0) {
             if (r.cycles == History) {
                 std::move(r.history + 1, r.history + History, r.history);
                 --r.cycles;
@@ -182,20 +239,28 @@ void observe(Device &d, const octans_device_view_t &v, int64_t now) {
         r.full = now;
         r.current = {};
         r.points = 0;
-        r.latched = 1;
-    } else if (pct < 100 || charge) {
-        r.latched = 0;
+        r.latched = kFlagLatched;
+        d.discharge_floor = pct;
+        save_now = true;
+    } else if (!plugged && pct <= kRearmThresholdPct) {
+        r.latched &= ~kFlagLatched;
     }
+
     if (r.full) {
-        if (!start && continuous && !charge && !d.charging && pct <= r.percent) {
+        if (!start && continuous && !plugged && !d.charging) {
             r.current.ms += v.updated_ms - d.tick;
-            r.current.drop += r.percent - pct;
+            if (pct < d.discharge_floor) {
+                r.current.drop += static_cast<uint32_t>(d.discharge_floor - pct);
+                d.discharge_floor = pct;
+            }
         }
-        point(r, {now, pct, start || !continuous ? 0 : (charge || pct > r.percent ? 2 : 1)});
+        point(r, {now, pct, start || !continuous ? 0 : (plugged || pct > r.percent ? 2 : 1)});
     }
+
+    if (plugged != d.charging) save_now = true;
     r.percent = pct;
     d.connected = true;
-    d.charging = charge;
+    d.charging = plugged;
     d.tick = v.updated_ms;
     dirty = true;
 }
@@ -1270,6 +1335,7 @@ void RuntimeSample(const octans_device_view_t *views, size_t count) {
     load();
     uint64_t tick = GetTickCount64();
     auto now = std::time(nullptr);
+    bool save_now = false;
     for (auto &d : devices) d.seen = false;
     for (size_t i = 0; views && i < count; ++i) {
         const auto &v = views[i];
@@ -1285,18 +1351,21 @@ void RuntimeSample(const octans_device_view_t *views, size_t count) {
             devices.emplace_back();
             it = devices.end() - 1;
             memcpy(it->record.id, v.id, sizeof v.id);
+            it->discharge_floor = v.battery_percent;
         }
         if (wcscmp(it->record.name, v.name)) {
             memcpy(it->record.name, v.name, sizeof v.name);
             dirty = true;
         }
         it->seen = true;
-        if (v.updated_ms != it->tick) observe(*it, v, now);
+        if (v.updated_ms != it->tick) observe(*it, v, now, save_now);
     }
     for (auto &d : devices) {
         if (!d.seen) d.connected = false;
     }
-    if (tick - savedAt >= 60000) save();
+    if (dirty && (save_now || savedAt == 0 || tick < savedAt || tick - savedAt >= 15000)) {
+        save();
+    }
     if (g_ui.hwnd) InvalidateRect(g_ui.hwnd, nullptr, FALSE);
 }
 
