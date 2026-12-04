@@ -98,7 +98,7 @@ $uiFlags = @(
 if ($DebugBuild) {
     $uiFlags += @("-O0", "-g")
 } else {
-    $uiFlags += @("-Oz", "-ffunction-sections", "-fdata-sections")
+    $uiFlags += @("-O2", "-ffunction-sections", "-fdata-sections")
 }
 
 $uiObjs = @()
@@ -124,7 +124,7 @@ $cFlags = @("-std=c11", "-Wall", "-Wextra", "-Werror", "-Iinclude")
 if ($DebugBuild) {
     $cFlags += @("-O0", "-g")
 } else {
-    $cFlags += @("-Oz", "-ffunction-sections", "-fdata-sections")
+    $cFlags += @("-O2", "-ffunction-sections", "-fdata-sections")
 }
 
 $appObjs = @($resObj)
@@ -138,7 +138,7 @@ foreach ($src in ($coreSources + $engineSources + @("app\app_main.c"))) {
 
 $linkFlags = @("-mwindows", "-municode", "-static", "-Wl,--gc-sections")
 if (-not $DebugBuild) {
-    $linkFlags += @("-Wl,--icf=safe", "-Wl,-s")
+    $linkFlags += @("-Wl,-s")
 }
 $allLibs = ($backendLibs + $uiLibs) | Select-Object -Unique
 & clang++ @linkFlags @appObjs $libOut @allLibs -o "build\Octans.exe"
